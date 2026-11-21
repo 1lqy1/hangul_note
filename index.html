@@ -309,21 +309,28 @@
       <div class="flex flex-wrap items-center justify-between gap-3 bg-white/90 px-4 py-3 rounded-2xl border border-line shadow-soft">
         <div class="flex flex-wrap items-center gap-2">
           <label class="text-xs font-medium text-muted">学习队列：</label>
-          <select id="fc-category-select" onchange="initFlashcardQueue()"
+          <select id="fc-category-select" onchange="onFlashcardCategoryChange()"
             class="text-xs font-medium bg-paper border border-line rounded-xl px-3 py-1.5 text-ink focus:outline-none focus:border-coral">
           </select>
           <button onclick="shuffleFlashcardQueue()"
-            class="text-xs px-2.5 py-1.5 rounded-xl bg-indigoLight text-indigoMain font-medium hover:bg-indigoMain hover:text-white transition">
+            class="text-xs px-2.5 py-1.5 rounded-xl bg-indigoLight text-indigoMain font-medium hover:bg-indigoMain hover:text-white transition" title="打乱当前未背单词顺序">
             🔀 乱序
+          </button>
+          <button onclick="restartFlashcardFromBeginning()"
+            class="text-xs px-2.5 py-1.5 rounded-xl bg-paper border border-line text-muted hover:text-ink hover:border-indigoMain/40 font-medium transition" title="从本分类第一个单词重新开始背诵">
+            ⏮️ 从头开始
           </button>
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
           <label class="flex items-center gap-1.5 text-xs text-muted cursor-pointer select-none">
             <input id="chk-roman" type="checkbox" checked onchange="toggleRomanization()"
               class="rounded accent-coral w-3.5 h-3.5" />
             <span>罗马音</span>
           </label>
+          <span id="fc-seq-info" class="hidden text-xs font-semibold text-indigoMain bg-indigoLight px-2.5 py-1 rounded-full">
+            第 1/10 词
+          </span>
           <span class="text-xs font-semibold text-sageDark bg-sageLight px-2.5 py-1 rounded-full">
             剩余 <span id="fc-remaining">0</span> 词
           </span>
@@ -1479,8 +1486,12 @@
       authMode: 'login',
 
       // 闪卡状态
+      fcCategory: '全部',
       fcQueue: [],
       fcFlipped: false,
+      lastFcWordId: null,
+      lastFcWordIdByCategory: {},
+      fcQueuesByCategory: {},
 
       // 拼写听写状态
       dictQMode: 'audio',       // 'audio' | 'meaning'
@@ -1598,6 +1609,13 @@
         state.lastStudyDate = data.lastStudyDate || getTodayStr();
         state.todayCount = data.todayCount || 0;
         state.updatedAt = typeof data.updatedAt === 'number' ? data.updatedAt : Date.now();
+        state.fcCategory = typeof data.fcCategory === 'string' ? data.fcCategory : '全部';
+        state.lastFcWordId = data.lastFcWordId || null;
+        state.lastFcWordIdByCategory = (data.lastFcWordIdByCategory && typeof data.lastFcWordIdByCategory === 'object') ? data.lastFcWordIdByCategory : {};
+        state.fcQueuesByCategory = (data.fcQueuesByCategory && typeof data.fcQueuesByCategory === 'object') ? data.fcQueuesByCategory : {};
+        if (Array.isArray(data.fcQueue)) {
+          state.fcQueue = data.fcQueue.filter(id => state.words.some(w => w.id === id));
+        }
 
         // 跨天连续打卡计算
         const today = getTodayStr();
@@ -1634,6 +1652,11 @@
           lastStudyDate: state.lastStudyDate,
           streak: state.streak,
           updatedAt: state.updatedAt,
+          fcCategory: state.fcCategory || '全部',
+          fcQueue: state.fcQueue || [],
+          lastFcWordId: state.lastFcWordId || null,
+          lastFcWordIdByCategory: state.lastFcWordIdByCategory || {},
+          fcQueuesByCategory: state.fcQueuesByCategory || {},
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         if (!skipCloudSync && window.CloudSync) {
@@ -1658,6 +1681,11 @@
           lastStudyDate: state.lastStudyDate,
           streak: state.streak,
           updatedAt: state.updatedAt || Date.now(),
+          fcCategory: state.fcCategory,
+          fcQueue: state.fcQueue,
+          lastFcWordId: state.lastFcWordId,
+          lastFcWordIdByCategory: state.lastFcWordIdByCategory,
+          fcQueuesByCategory: state.fcQueuesByCategory,
         };
       },
       hasMeaningfulProgress(profile) {
@@ -1732,6 +1760,17 @@
         state.lastStudyDate = profile.lastStudyDate || getTodayStr();
         state.streak = profile.streak || 1;
         state.updatedAt = profile.updatedAt || Date.now();
+        if (profile.fcCategory) state.fcCategory = profile.fcCategory;
+        if (profile.lastFcWordId) state.lastFcWordId = profile.lastFcWordId;
+        if (profile.lastFcWordIdByCategory && typeof profile.lastFcWordIdByCategory === 'object') {
+          state.lastFcWordIdByCategory = profile.lastFcWordIdByCategory;
+        }
+        if (profile.fcQueuesByCategory && typeof profile.fcQueuesByCategory === 'object') {
+          state.fcQueuesByCategory = profile.fcQueuesByCategory;
+        }
+        if (Array.isArray(profile.fcQueue)) {
+          state.fcQueue = profile.fcQueue.filter(id => state.words.some(w => w.id === id));
+        }
 
         saveData(true); // 写回本地缓存，不重复触发云端推送
         document.getElementById('chk-roman').checked = state.showRomanization;
@@ -1908,7 +1947,8 @@
       if (mode === 'flashcard') {
         switchTab('flashcard');
         document.getElementById('fc-category-select').value = '待复习';
-        initFlashcardQueue();
+        state.fcCategory = '待复习';
+        initFlashcardQueue(true);
       } else if (mode === 'dictation') {
         switchTab('dictation');
         document.getElementById('dict-scope-select').value = '待复习';
@@ -2229,9 +2269,12 @@
 
       // 闪卡
       const fcSelect = document.getElementById('fc-category-select');
-      const prevFc = fcSelect.value || '全部';
+      const prevFc = state.fcCategory || fcSelect.value || '全部';
       fcSelect.innerHTML = buildScopeOptions(true);
-      if ([...fcSelect.options].some(o => o.value === prevFc)) fcSelect.value = prevFc;
+      if ([...fcSelect.options].some(o => o.value === prevFc)) {
+        fcSelect.value = prevFc;
+        state.fcCategory = prevFc;
+      }
 
       // 听写
       const dSelect = document.getElementById('dict-scope-select');
@@ -2320,23 +2363,101 @@
     /* ============================================================
      * 6. 模式 1：闪卡背词逻辑
      * ============================================================ */
-    function initFlashcardQueue(forceAll = false) {
-      const filter = document.getElementById('fc-category-select').value || '全部';
-      let list = [];
+    function onFlashcardCategoryChange() {
+      const prevCat = state.fcCategory;
+      const newCat = document.getElementById('fc-category-select').value || '全部';
+      if (prevCat && state.fcQueue) {
+        if (!state.fcQueuesByCategory) state.fcQueuesByCategory = {};
+        state.fcQueuesByCategory[prevCat] = [...state.fcQueue];
+      }
+      state.fcCategory = newCat;
+      initFlashcardQueue();
+    }
 
+    function restartFlashcardFromBeginning() {
+      initFlashcardQueue(false, true);
+      showToast('已从本组第 1 个单词重新开始背诵');
+    }
+
+    function initFlashcardQueue(forceAll = false, fromStart = false) {
+      const filter = document.getElementById('fc-category-select').value || '全部';
+      state.fcCategory = filter;
+
+      // 如果不是强制从头开始/重新来一轮，且当前分类已有未背完队列，直接继续该队列
+      if (!forceAll && !fromStart && state.fcQueuesByCategory && Array.isArray(state.fcQueuesByCategory[filter]) && state.fcQueuesByCategory[filter].length > 0) {
+        const validQueue = state.fcQueuesByCategory[filter].filter(id => Boolean(findWordById(id)));
+        if (validQueue.length > 0) {
+          state.fcQueue = validQueue;
+          state.fcFlipped = false;
+          renderFlashcard();
+          return;
+        }
+      }
+
+      let list = [];
       if (filter === '全部') list = [...state.words];
       else if (filter === '待复习') list = getDueNowWords();
       else if (filter === '生词本') list = state.words.filter(w => w.starred);
       else if (filter === '未掌握') list = state.words.filter(w => !w.mastered && w.srsStage < 8);
       else list = state.words.filter(w => w.cat === filter);
 
-      if (!forceAll && filter !== '待复习' && filter !== '未掌握') {
-        const priority = list.filter(w => isWordDueNow(w) || w.srsStage === 0 || !w.mastered);
-        if (priority.length > 0) list = priority;
+      if (list.length === 0) {
+        state.fcQueue = [];
+        state.fcFlipped = false;
+        if (!state.fcQueuesByCategory) state.fcQueuesByCategory = {};
+        state.fcQueuesByCategory[filter] = [];
+        saveData();
+        renderFlashcard();
+        return;
+      }
+
+      // 如果不是要求从第一个单词开始 (fromStart)，寻找上次背诵的位置接着背
+      if (!fromStart && filter !== '待复习') {
+        let resumeIndex = -1;
+
+        // 1. 优先根据上次背诵记录的单词 ID
+        const targetLastId = (state.lastFcWordIdByCategory && state.lastFcWordIdByCategory[filter]) || state.lastFcWordId;
+        if (targetLastId) {
+          const foundIdx = list.findIndex(w => w.id === targetLastId);
+          if (foundIdx !== -1) {
+            resumeIndex = (foundIdx + 1) % list.length;
+          }
+        }
+
+        // 2. 如果未记录，寻找第一个从未背诵过的词
+        if (resumeIndex === -1) {
+          const firstNewIdx = list.findIndex(w => (!w.reviewCount || w.reviewCount === 0) && (w.srsStage === 0 || !w.srsStage) && !w.lastReview);
+          if (firstNewIdx > 0) {
+            resumeIndex = firstNewIdx;
+          }
+        }
+
+        // 3. 寻找最近背诵时间 (lastReview 最大) 的词的下一个
+        if (resumeIndex === -1) {
+          let maxReviewTime = 0;
+          let maxReviewIdx = -1;
+          list.forEach((w, idx) => {
+            if (w.lastReview && w.lastReview > maxReviewTime) {
+              maxReviewTime = w.lastReview;
+              maxReviewIdx = idx;
+            }
+          });
+          if (maxReviewIdx !== -1 && maxReviewIdx < list.length - 1) {
+            resumeIndex = maxReviewIdx + 1;
+          }
+        }
+
+        // 若找到了上次背诵位置且大于 0，将队列旋转：从上次背诵处接着背
+        if (resumeIndex > 0) {
+          list = [...list.slice(resumeIndex), ...list.slice(0, resumeIndex)];
+        }
       }
 
       state.fcQueue = list.map(w => w.id);
       state.fcFlipped = false;
+      if (!state.fcQueuesByCategory) state.fcQueuesByCategory = {};
+      state.fcQueuesByCategory[filter] = [...state.fcQueue];
+      saveData();
       renderFlashcard();
     }
 
@@ -2346,6 +2467,10 @@
         [state.fcQueue[i], state.fcQueue[j]] = [state.fcQueue[j], state.fcQueue[i]];
       }
       state.fcFlipped = false;
+      const filter = document.getElementById('fc-category-select').value || '全部';
+      if (!state.fcQueuesByCategory) state.fcQueuesByCategory = {};
+      state.fcQueuesByCategory[filter] = [...state.fcQueue];
+      saveData();
       renderFlashcard();
       showToast('已打乱当前学习队列');
     }
@@ -2366,6 +2491,8 @@
           filter === '待复习'
             ? '所有到期的艾宾浩斯待复词均已复习完毕，记忆曲线非常稳固！'
             : (filter === '生词本' ? '星标生词本当前为空。' : '当前队列中的所有单词均已完成！');
+        const seqEl = document.getElementById('fc-seq-info');
+        if (seqEl) seqEl.classList.add('hidden');
         return;
       }
 
@@ -2374,6 +2501,26 @@
 
       const word = findWordById(state.fcQueue[0]);
       cardInner.classList.toggle('is-flipped', state.fcFlipped);
+
+      // 计算当前单词在原分类/范围中的序号与进度提示
+      const filter = document.getElementById('fc-category-select').value || '全部';
+      let scopeWords = [];
+      if (filter === '全部') scopeWords = state.words;
+      else if (filter === '待复习') scopeWords = getDueNowWords();
+      else if (filter === '生词本') scopeWords = state.words.filter(w => w.starred);
+      else if (filter === '未掌握') scopeWords = state.words.filter(w => !w.mastered && w.srsStage < 8);
+      else scopeWords = state.words.filter(w => w.cat === filter);
+
+      const wordIdxInScope = scopeWords.findIndex(w => w.id === word.id);
+      const seqEl = document.getElementById('fc-seq-info');
+      if (seqEl) {
+        if (wordIdxInScope !== -1) {
+          seqEl.textContent = `第 ${wordIdxInScope + 1}/${scopeWords.length} 词`;
+          seqEl.classList.remove('hidden');
+        } else {
+          seqEl.classList.add('hidden');
+        }
+      }
 
       document.getElementById('fc-front-cat').textContent = word.cat || '未分类';
       document.getElementById('fc-front-pos').textContent = word.pos || '词汇';
@@ -2447,13 +2594,19 @@
       const word = findWordById(id);
       if (!word) return renderFlashcard();
 
+      // 记录已背诵的单词 ID（全局与分类维度）
+      state.lastFcWordId = id;
+      const currentCat = document.getElementById('fc-category-select').value || '全部';
+      if (!state.lastFcWordIdByCategory) state.lastFcWordIdByCategory = {};
+      state.lastFcWordIdByCategory[currentCat] = id;
+      if (word.cat) state.lastFcWordIdByCategory[word.cat] = id;
+
       applySrsResult(word, outcome);
       incrementTodayStudy();
 
       if (outcome === 'unknown') {
         word.starred = true;
         state.fcQueue.push(id);
-        saveData();
         showToast(`「${word.ko}」已重排末尾，并设 5 分钟后复习`);
       } else if (outcome === 'fuzzy') {
         state.fcQueue.push(id);
@@ -2462,6 +2615,11 @@
         showToast(`阶段提升至 S${word.srsStage}（${EBBINGHAUS_LABELS[word.srsStage]}后复习）`);
       }
 
+      // 同步当前分类未背完队列缓存
+      if (!state.fcQueuesByCategory) state.fcQueuesByCategory = {};
+      state.fcQueuesByCategory[currentCat] = [...state.fcQueue];
+
+      saveData();
       checkEbbinghausReminders(false);
       state.fcFlipped = false;
       document.getElementById('flashcard-inner').classList.remove('is-flipped');
@@ -3254,12 +3412,22 @@
 
     function confirmDeleteWord() {
       if (!state.pendingDeleteId) return;
-      state.words = state.words.filter(w => w.id !== state.pendingDeleteId);
+      const delId = state.pendingDeleteId;
+      state.words = state.words.filter(w => w.id !== delId);
+      state.fcQueue = (state.fcQueue || []).filter(id => id !== delId);
+      if (state.fcQueuesByCategory) {
+        Object.keys(state.fcQueuesByCategory).forEach(k => {
+          if (Array.isArray(state.fcQueuesByCategory[k])) {
+            state.fcQueuesByCategory[k] = state.fcQueuesByCategory[k].filter(id => id !== delId);
+          }
+        });
+      }
       state.pendingDeleteId = null;
       saveData();
       syncCategorySelectors();
       checkEbbinghausReminders(false);
       renderWordbank();
+      if (state.activeTab === 'flashcard') renderFlashcard();
       closeModal('modal-delete');
       showToast('已删除该单词');
     }
