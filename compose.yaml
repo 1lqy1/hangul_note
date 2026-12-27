@@ -1,0 +1,8 @@
+services:
+  hangul-note:
+    image: ghcr.io/1lqy1/hangul_note:latest
+    ports:
+      - "18087:8080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

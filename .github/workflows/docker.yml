@@ -1,0 +1,45 @@
+name: Build Docker Image
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: hangul-note-image
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke test
+        run: |
+          python3 -m py_compile server.py
+          node --check nas-backup.js
+          DATA_DIR="$(mktemp -d)" python3 server.py &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8080/health
+          curl -fsS http://localhost:8080/ -o /tmp/hangul-note.html
+          grep -q 'nas-backup.js' /tmp/hangul-note.html
+          curl -fsS http://localhost:8080/nas-backup.js -o /tmp/nas-backup.js
+          curl -fsS -H 'Content-Type: application/json' -d '{"words":[{"ko":"가다","zh":"去"}]}' http://localhost:8080/api/profile
+          curl -fsS http://localhost:8080/api/profile | python3 -c 'import json,sys; assert json.load(sys.stdin)["words"][0]["ko"]=="가다"'
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ghcr.io/1lqy1/hangul_note:latest
+            ghcr.io/1lqy1/hangul_note:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/1lqy1/hangul_note
