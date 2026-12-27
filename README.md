@@ -1,22 +1,23 @@
-# HangulNote Docker 版
+# HangulNote Docker 版 · NAS 本地持久化
 
-保留原始 index.html 及 Firebase 功能。Docker 通过 Python 标准库提供网页及可选 NAS 档案备份/恢复，不改变原网站部署方式。
+Docker 页面使用 NAS 端 JSON 档案，不加载 Firebase Authentication / Firestore，不需要云登录。原始 index.html 保持不变，原网站不受影响。词库、学习记录、复习阶段、收藏、每日目标及原应用已持久化的偏好设置在每次 saveData 时通过 NAS API 写入 /data/profile.json。最近一份旧档案保存为 profile.previous.json。浏览器仅保留当前页面内存状态，不再将新档案写入 localStorage。临时测验界面状态原本就不属于持久化档案。
 
 ## 飞牛 NAS
-使用 compose.yaml，在独立项目目录运行。默认访问 http://NAS局域网IP:18087。
-镜像 ghcr.io/1lqy1/hangul_note:latest，支持 amd64/arm64。
-首次构建完成后，若镜像为私有，需要配置 GHCR 认证。源代码公开不代表镜像自动公开。
-
+沿用 compose.yaml、18087 端口和 ./data:/data 挂载路径。升级前备份整个 data 目录和旧版浏览器学习资料。
 ```sh
 docker compose pull
 docker compose up -d
 ```
+首次发布或更新后需确认 GitHub Actions 成功，且 NAS 可以下载 GHCR 镜像。
 
-## 数据与迁移
-原应用使用浏览器 localStorage，网站地址或端口改变后不会自动迁移。使用原网页自带导出/导入功能，或原 Firebase 同步（需要正确的 Firebase 配置及授权域名）。Docker 版右下角 NAS 档案可手动备份当前浏览器完整学习档案，并在其他设备恢复。恢复前退出 Firebase 登录、备份本地档案。不是实时自动跨设备同步。NAS 备份保存在 ./data/profile.json，上一份为 profile.previous.json。更新保留 data 目录。不要与 korean-vocab 共用数据目录，两种数据格式不兼容。
+## 旧数据迁移
+若 NAS 已有 profile.json（包括上一版本手动备份），启动时以 NAS 档案为准。若 NAS 无档案而同源浏览器有旧版 localStorage 学习档案，会询问是否迁移；不同域名、端口或 Firebase 云端记录不会自动迁移。升级前可在旧版先同步/手动备份。升级后通过顶部 NAS 档案菜单下载旧浏览器 JSON 或当前档案。旧 localStorage 不自动删除。若已存在 NAS 档案而旧浏览器记录较新，请先分别保存并核对后再迁移，不自动覆盖。
 
-## 限制
-单用户可信局域网使用，NAS 备份 API 无登录验证，任何能够访问端口的人都能读取或覆盖共享备份。不要直接暴露到公网。原网页依赖外部 Tailwind、SheetJS、Google Fonts、Firebase、在线 TTS；Docker 化并不意味着完全离线。浏览器语音、通知及 Firebase 登录受浏览器和 HTTPS/授权域名限制。
+## 多设备与故障
+各设备打开或刷新页面读取同一 NAS 档案。并发写入采用 ETag 比对，过期页面无法覆盖其他设备的新档案。发生冲突时请导出未保存档案、刷新；不自动合并。保存失败会显示提示，可从 NAS 档案菜单重试或导出当前档案。正常保存采用同步 HTTP 请求，NAS 网络延迟会影响操作响应。
 
-## 更新
-main 提交触发 GitHub Actions，先执行基础 HTTP 和备份恢复测试，再发布多架构镜像。NAS 端手动拉取和重建容器。
+## 安全及限制
+当前为单用户、共享档案、无身份验证，仅供可信局域网，禁止直接暴露公网。访问者可读写共享学习档案。仍使用原页面外部 CDN、字体及可选在线 TTS（在线朗读会向语音服务发送待朗读文本）；本地持久化不等于完全离线。浏览器语音和通知受设备与 HTTPS 环境限制。与 korean-vocab 使用独立数据目录。
+
+## 自动构建
+main 提交触发基础语法/HTTP/持久化/冲突测试，通过后发布 amd64/arm64 GHCR 镜像。
