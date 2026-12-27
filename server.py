@@ -1,6 +1,5 @@
 import json
 import hashlib
-import re
 import os
 import tempfile
 import threading
@@ -30,27 +29,6 @@ def atomic_write(path, raw):
         if os.path.exists(name):
             os.unlink(name)
 
-def docker_html():
-    html = (ROOT / "index.html").read_text(encoding="utf-8")
-    html, count = re.subn(r'<script type="module">\s*import \{ initializeApp \}[\s\S]*?</script>', '', html)
-    if count != 1:
-        raise RuntimeError("Firebase module not found")
-    replacements = [
-        ('let raw = localStorage.getItem(STORAGE_KEY);', 'let raw = window.NASStorage.get();'),
-        ('if (!raw) raw = localStorage.getItem(LEGACY_KEY);', '// NAS 档案优先，不再直接读取浏览器旧档案。'),
-        ('localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));', 'window.NASStorage.save(payload);'),
-        ("window.addEventListener('DOMContentLoaded', () => {\n      loadData();", "window.addEventListener('DOMContentLoaded', () => {\n      if (!window.NASStorage.init()) return;\n      loadData();"),
-        ("function handleCloudButtonClick() {", "function handleCloudButtonClick() {\n      if (window.NASStorage) { window.NASStorage.open(); return; }"),
-        ('☁️ 登录</span>', 'NAS 档案</span>'),
-        ('点击管理云端同步或登录账号', '查看 NAS 本地存储状态'),
-        ('Array.isArray(data.words) && data.words.length > 0', 'Array.isArray(data.words)'),
-    ]
-    for before, after in replacements:
-        if html.count(before) != 1:
-            raise RuntimeError("Unexpected upstream HTML: " + before)
-        html = html.replace(before, after, 1)
-    return html.replace("</head>", '<script src="/nas-storage.js"></script></head>', 1)
-
 class Handler(BaseHTTPRequestHandler):
     def send_data(self, data, status=200, kind="application/json; charset=utf-8", revision=None):
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
@@ -67,12 +45,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path in ("/", "/index.html"):
-            html = docker_html()
+            html = (ROOT / "index.html").read_text(encoding="utf-8")
             self.send_data(html.encode(), kind="text/html; charset=utf-8")
         elif path == "/nas-storage.js":
             self.send_data((ROOT / "nas-storage.js").read_bytes(), kind="application/javascript; charset=utf-8")
         elif path == "/health":
-            self.send_data({"ok": True})
+            self.send_data({"ok": True, "version": "3.0.0"})
         elif path == "/api/profile":
             with LOCK:
                 if PROFILE.exists():

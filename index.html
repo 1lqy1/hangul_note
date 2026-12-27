@@ -127,6 +127,8 @@
       border-radius: 9999px;
     }
   </style>
+  <script src="/nas-storage.js"></script>
+  <style>@media(max-width:640px){header>div{flex-wrap:wrap}#app-version{margin-left:auto}}</style>
 </head>
 <body class="min-h-screen font-sans antialiased selection:bg-coral/20 selection:text-indigoMain">
 
@@ -174,16 +176,8 @@
           <span id="header-streak">1 天</span>
         </div>
 
-        <!-- 云同步状态与账号区 -->
-        <div class="relative flex items-center gap-1.5">
-          <button id="btn-sync-status" onclick="handleCloudButtonClick()"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-line text-xs font-semibold text-ink hover:border-indigoMain/50 transition shadow-sm"
-            title="点击管理云端同步或登录账号">
-            <span id="sync-dot" class="w-2 h-2 rounded-full bg-muted/60"></span>
-            <span id="sync-status-text" class="hidden md:inline">本地模式</span>
-            <span id="account-btn-label" class="text-indigoMain">☁️ 登录</span>
-          </button>
-        </div>
+        <button id="nas-status" onclick="NASStorage.open()" class="px-2 py-1.5 rounded-lg bg-white border border-line text-xs font-semibold text-indigoMain" title="NAS 数据同步">连接中</button>
+        <span id="app-version" class="shrink-0 text-xs font-bold text-indigoMain" style="white-space:nowrap">V3.0.0</span>
       </div>
     </div>
   </header>
@@ -1161,189 +1155,6 @@
     </div>
   </div>
 
-  <!-- ================= 弹窗 5：Firebase 账号登录 / 注册 ================= -->
-  <div id="modal-auth" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/40 backdrop-blur-sm">
-    <div class="bg-card w-full max-w-md rounded-3xl border border-line shadow-card p-6 space-y-5 max-h-[92vh] overflow-y-auto animate-fade-up">
-      <div class="flex items-center justify-between border-b border-line pb-3">
-        <div>
-          <h3 class="text-lg font-bold text-ink">开启跨设备云同步</h3>
-          <p class="text-[11px] text-muted mt-0.5">登录账号后，词库、艾宾浩斯进度与生词本将自动实时同步</p>
-        </div>
-        <button onclick="closeModal('modal-auth')" class="p-1.5 rounded-full hover:bg-paper text-muted">✕</button>
-      </div>
-
-      <!-- Google 快捷登录 -->
-      <button id="btn-google-login" onclick="window.CloudSync && window.CloudSync.loginWithGoogle()"
-        class="w-full py-2.5 px-4 rounded-xl bg-white border border-line text-sm font-semibold text-ink hover:bg-paper hover:border-indigoMain/40 transition flex items-center justify-center gap-2.5 shadow-sm">
-        <svg class="w-4 h-4" viewBox="0 0 24 24">
-          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-        </svg>
-        <span>使用 Google 账号快捷登录</span>
-      </button>
-
-      <div class="flex items-center gap-3 text-[11px] text-muted">
-        <div class="flex-1 h-px bg-line"></div>
-        <span>或使用邮箱密码</span>
-        <div class="flex-1 h-px bg-line"></div>
-      </div>
-
-      <!-- 登录 / 注册切换 -->
-      <div class="grid grid-cols-2 gap-1.5 bg-paper p-1 rounded-xl border border-line">
-        <button id="auth-tab-login" type="button" onclick="switchAuthMode('login')"
-          class="py-1.5 rounded-lg text-xs font-semibold bg-white text-indigoMain shadow-sm transition">
-          邮箱登录
-        </button>
-        <button id="auth-tab-register" type="button" onclick="switchAuthMode('register')"
-          class="py-1.5 rounded-lg text-xs font-semibold text-muted hover:text-ink transition">
-          注册新账号
-        </button>
-      </div>
-
-      <!-- 邮箱密码表单 -->
-      <form id="form-auth" onsubmit="submitEmailAuth(event)" class="space-y-3 text-sm">
-        <div>
-          <label class="block text-xs font-medium text-muted mb-1">电子邮箱</label>
-          <input id="auth-email" required type="email" placeholder="you@example.com"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line focus:outline-none focus:border-coral" />
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-muted mb-1">密码（至少 6 位）</label>
-          <input id="auth-password" required minlength="6" type="password" placeholder="请输入密码"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line focus:outline-none focus:border-coral" />
-        </div>
-
-        <div id="auth-error-box" class="hidden rounded-xl p-3 bg-coralLight border border-coral/35 text-xs text-coralDark font-medium"></div>
-
-        <button id="btn-auth-submit" type="submit"
-          class="w-full py-2.5 rounded-xl bg-indigoMain text-white font-semibold hover:bg-indigoMain/90 transition shadow-sm">
-          登录并同步云端数据
-        </button>
-      </form>
-
-      <!-- 游客体验与匿名云备份 -->
-      <div class="pt-2 border-t border-line flex items-center justify-between gap-2 text-xs">
-        <button type="button" onclick="window.CloudSync && window.CloudSync.loginAnonymously()"
-          class="text-sageDark font-semibold hover:underline">
-          ✨ 一键游客云端体验
-        </button>
-        <button type="button" onclick="closeModal('modal-auth')"
-          class="text-muted hover:text-ink">
-          暂不登录（继续本地模式）
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= 弹窗 6：云端同步管理 ================= -->
-  <div id="modal-cloud" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/40 backdrop-blur-sm">
-    <div class="bg-card w-full max-w-md rounded-3xl border border-line shadow-card p-6 space-y-4 max-h-[92vh] overflow-y-auto animate-fade-up">
-      <div class="flex items-center justify-between border-b border-line pb-3">
-        <h3 class="text-lg font-bold text-ink">☁️ 云端同步管理</h3>
-        <button onclick="closeModal('modal-cloud')" class="p-1.5 rounded-full hover:bg-paper text-muted">✕</button>
-      </div>
-
-      <!-- 账号信息卡 -->
-      <div class="p-4 rounded-2xl bg-paper border border-line space-y-2">
-        <div class="flex items-center gap-3">
-          <div id="cloud-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigoMain to-coral text-white font-bold flex items-center justify-center text-base shrink-0">
-            U
-          </div>
-          <div class="min-w-0 flex-1">
-            <p id="cloud-user-name" class="text-sm font-bold text-ink truncate">已登录用户</p>
-            <p id="cloud-user-email" class="text-xs text-muted truncate">-</p>
-          </div>
-          <span id="cloud-modal-badge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sageLight text-sageDark shrink-0">
-            已同步 ✓
-          </span>
-        </div>
-        <div class="pt-1 border-t border-line/70 text-[11px] text-muted break-all">
-          用户 UID：<span id="cloud-user-uid" class="font-mono text-ink/80 select-all">-</span>
-        </div>
-      </div>
-
-      <!-- 同步数据概览 -->
-      <div class="grid grid-cols-2 gap-3 text-center">
-        <div class="p-3 rounded-2xl bg-paper border border-line">
-          <p class="text-[11px] text-muted">云端词条数</p>
-          <p id="cloud-word-count" class="text-xl font-bold text-indigoMain mt-0.5">-</p>
-        </div>
-        <div class="p-3 rounded-2xl bg-paper border border-line">
-          <p class="text-[11px] text-muted">上次同步时间</p>
-          <p id="cloud-last-sync" class="text-xs font-bold text-sageDark mt-2">尚未同步</p>
-        </div>
-      </div>
-
-      <!-- 手动同步操作 -->
-      <div class="space-y-2">
-        <button onclick="window.CloudSync && window.CloudSync.manualSync()"
-          class="w-full py-2.5 rounded-xl bg-indigoMain text-white text-sm font-semibold hover:bg-indigoMain/90 transition shadow-sm">
-          🔄 立即双向智能同步
-        </button>
-        <div class="grid grid-cols-2 gap-2">
-          <button onclick="window.CloudSync && window.CloudSync.forcePushLocal()"
-            class="py-2 px-3 rounded-xl bg-paper border border-line text-xs font-semibold text-ink hover:border-coral/40 transition">
-            📤 本地覆盖云端
-          </button>
-          <button onclick="window.CloudSync && window.CloudSync.forcePullCloud()"
-            class="py-2 px-3 rounded-xl bg-paper border border-line text-xs font-semibold text-ink hover:border-sage/40 transition">
-            📥 云端覆盖本地
-          </button>
-        </div>
-      </div>
-
-      <div class="pt-2 border-t border-line flex items-center justify-between gap-2">
-        <span class="text-[11px] text-muted">学习操作后约 1 秒自动同步</span>
-        <button onclick="window.CloudSync && window.CloudSync.logout()"
-          class="px-3.5 py-1.5 rounded-xl bg-coralLight text-coralDark text-xs font-semibold hover:bg-coral hover:text-white transition">
-          🚪 退出登录
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= 弹窗 7：首次登录云端与本地数据合并冲突选择 ================= -->
-  <div id="modal-sync-conflict" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/40 backdrop-blur-sm">
-    <div class="bg-card w-full max-w-md rounded-3xl border border-line shadow-card p-6 space-y-4 animate-fade-up">
-      <div class="space-y-1">
-        <h3 class="text-lg font-bold text-ink">检测到本地与云端均有学习记录</h3>
-        <p class="text-xs text-muted">请选择同步方式，避免覆盖重要学习进度：</p>
-      </div>
-
-      <div class="grid grid-cols-2 gap-3 text-xs">
-        <div class="p-3 rounded-2xl bg-paper border border-line space-y-1">
-          <p class="font-bold text-indigoMain">💻 当前本地数据</p>
-          <p id="conflict-local-info" class="text-muted">-</p>
-        </div>
-        <div class="p-3 rounded-2xl bg-sageLight/60 border border-sage/30 space-y-1">
-          <p class="font-bold text-sageDark">☁️ 云端存档数据</p>
-          <p id="conflict-cloud-info" class="text-muted">-</p>
-        </div>
-      </div>
-
-      <div class="space-y-2">
-        <button onclick="window.CloudSync && window.CloudSync.resolveConflict('merge')"
-          class="w-full py-2.5 px-4 rounded-xl bg-sage text-white text-sm font-semibold hover:bg-sageDark transition text-left flex items-center justify-between">
-          <div>
-            <p>✨ 智能合并（推荐）</p>
-            <p class="text-[11px] opacity-90 font-normal">保留所有词条，自动取更高记忆阶段与最新打卡</p>
-          </div>
-          <span>→</span>
-        </button>
-        <button onclick="window.CloudSync && window.CloudSync.resolveConflict('cloud')"
-          class="w-full py-2.5 px-4 rounded-xl bg-paper border border-line text-ink text-xs font-semibold hover:border-indigoMain/40 transition text-left">
-          📥 以云端为准（丢弃本地未同步修改）
-        </button>
-        <button onclick="window.CloudSync && window.CloudSync.resolveConflict('local')"
-          class="w-full py-2.5 px-4 rounded-xl bg-paper border border-line text-ink text-xs font-semibold hover:border-coral/40 transition text-left">
-          📤 覆盖上传本地（用当前设备数据替换云端）
-        </button>
-      </div>
-    </div>
-  </div>
-
   <!-- 轻提示 Toast -->
   <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
     <div id="toast-text" class="px-4 py-2.5 rounded-full bg-ink text-white text-xs sm:text-sm font-medium shadow-lg whitespace-nowrap"></div>
@@ -1450,10 +1261,9 @@
     ];
 
     /* ============================================================
-     * 2. 全局状态与本地持久化 (localStorage)
+     * 2. 全局状态与 NAS 持久化
      * ============================================================ */
-    const STORAGE_KEY = 'hangulnote_v3_data';
-    const LEGACY_KEY = 'hangulnote_v2_data';
+
 
     function getTodayStr() {
       const d = new Date();
@@ -1483,7 +1293,6 @@
       lastStudyDate: getTodayStr(),
       streak: 1,
       updatedAt: Date.now(),
-      authMode: 'login',
 
       // 闪卡状态
       fcCategory: '全部',
@@ -1584,15 +1393,14 @@
       if (isDataLoaded) return;
       isDataLoaded = true;
       try {
-        let raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) raw = localStorage.getItem(LEGACY_KEY); // 自动兼容旧版本存储
+        const raw = NASStorage.get();
         if (!raw) {
           state.words = createDefaultWords();
           saveData(true);
           return;
         }
         const data = JSON.parse(raw);
-        if (Array.isArray(data.words) && data.words.length > 0) {
+        if (Array.isArray(data.words)) {
           state.words = data.words
             .map(w => normalizeWordRecord(w))
             .filter(w => w.ko && w.zh);
@@ -1638,7 +1446,7 @@
       }
     }
 
-    function saveData(skipCloudSync = false) {
+    function saveData() {
       try {
         state.updatedAt = Date.now();
         const payload = {
@@ -1658,133 +1466,39 @@
           lastFcWordIdByCategory: state.lastFcWordIdByCategory || {},
           fcQueuesByCategory: state.fcQueuesByCategory || {},
         };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-        if (!skipCloudSync && window.CloudSync) {
-          window.CloudSync.scheduleSync();
-        }
+        NASStorage.save(payload);
       } catch (err) {
         console.warn('保存本地存储失败:', err);
       }
     }
 
-    // 供 Firebase 云同步模块调用的档案序列化、合并与回写接口
-    window.HangulStore = {
-      getLocalProfile() {
-        if (!isDataLoaded) loadData();
-        return {
-          words: state.words,
-          speechRate: state.speechRate,
-          showRomanization: state.showRomanization,
-          desktopNotify: state.desktopNotify,
-          dailyGoal: state.dailyGoal,
-          todayCount: state.todayCount,
-          lastStudyDate: state.lastStudyDate,
-          streak: state.streak,
-          updatedAt: state.updatedAt || Date.now(),
-          fcCategory: state.fcCategory,
-          fcQueue: state.fcQueue,
-          lastFcWordId: state.lastFcWordId,
-          lastFcWordIdByCategory: state.lastFcWordIdByCategory,
-          fcQueuesByCategory: state.fcQueuesByCategory,
-        };
-      },
-      hasMeaningfulProgress(profile) {
-        if (!profile || !Array.isArray(profile.words)) return false;
-        const hasCustom = profile.words.some(w => w.isCustom);
-        const hasStudied = profile.words.some(w => (w.srsStage || 0) > 0 || w.starred || w.mastered || (w.reviewCount || 0) > 0);
-        return hasCustom || hasStudied || (profile.todayCount || 0) > 0 || (profile.streak || 1) > 1;
-      },
-      mergeProfiles(localData, cloudData) {
-        const mergedMap = new Map();
-        const addWord = (raw) => {
-          const w = normalizeWordRecord(raw);
-          if (!w.ko || !w.zh) return;
-          const key = w.ko.trim();
-          const prev = mergedMap.get(key);
-          if (!prev) {
-            mergedMap.set(key, w);
-            return;
-          }
-          const pickNewer = (w.lastReview || 0) >= (prev.lastReview || 0);
-          const higherStage = Math.max(prev.srsStage || 0, w.srsStage || 0);
-          mergedMap.set(key, {
-            ...prev,
-            zh: pickNewer ? (w.zh || prev.zh) : (prev.zh || w.zh),
-            rom: w.rom || prev.rom,
-            pos: w.pos || prev.pos,
-            cat: w.cat || prev.cat,
-            exKo: w.exKo || prev.exKo,
-            exZh: w.exZh || prev.exZh,
-            isCustom: prev.isCustom && w.isCustom,
-            starred: Boolean(prev.starred || w.starred),
-            mastered: Boolean(prev.mastered || w.mastered || higherStage >= 8),
-            srsStage: higherStage,
-            lastReview: Math.max(prev.lastReview || 0, w.lastReview || 0) || null,
-            nextReview: pickNewer ? (w.nextReview ?? prev.nextReview) : (prev.nextReview ?? w.nextReview),
-            reviewCount: Math.max(prev.reviewCount || 0, w.reviewCount || 0),
-            wrongCount: Math.max(prev.wrongCount || 0, w.wrongCount || 0),
-          });
-        };
-
-        (cloudData.words || []).forEach(addWord);
-        (localData.words || []).forEach(addWord);
-
-        const localDate = localData.lastStudyDate || getTodayStr();
-        const cloudDate = cloudData.lastStudyDate || getTodayStr();
-        let lastStudyDate = localDate >= cloudDate ? localDate : cloudDate;
-        let todayCount = localDate === cloudDate
-          ? Math.max(localData.todayCount || 0, cloudData.todayCount || 0)
-          : (localDate > cloudDate ? (localData.todayCount || 0) : (cloudData.todayCount || 0));
-
-        return {
-          words: Array.from(mergedMap.values()),
-          speechRate: cloudData.speechRate === 0.7 ? 0.7 : (localData.speechRate || 1.0),
-          showRomanization: localData.showRomanization !== false,
-          desktopNotify: Boolean(localData.desktopNotify || cloudData.desktopNotify),
-          dailyGoal: Math.max(localData.dailyGoal || 20, cloudData.dailyGoal || 20),
-          todayCount,
-          lastStudyDate,
-          streak: Math.max(localData.streak || 1, cloudData.streak || 1),
-          updatedAt: Date.now(),
-        };
-      },
-      applyProfile(profile) {
-        if (!profile || !Array.isArray(profile.words)) return;
-        state.words = profile.words.map(w => normalizeWordRecord(w)).filter(w => w.ko && w.zh);
-        if (state.words.length === 0) state.words = createDefaultWords();
-        state.speechRate = profile.speechRate === 0.7 ? 0.7 : 1.0;
-        state.showRomanization = profile.showRomanization !== false;
-        state.desktopNotify = Boolean(profile.desktopNotify);
-        state.dailyGoal = profile.dailyGoal || 20;
-        state.todayCount = profile.todayCount || 0;
-        state.lastStudyDate = profile.lastStudyDate || getTodayStr();
-        state.streak = profile.streak || 1;
-        state.updatedAt = profile.updatedAt || Date.now();
-        if (profile.fcCategory) state.fcCategory = profile.fcCategory;
-        if (profile.lastFcWordId) state.lastFcWordId = profile.lastFcWordId;
-        if (profile.lastFcWordIdByCategory && typeof profile.lastFcWordIdByCategory === 'object') {
-          state.lastFcWordIdByCategory = profile.lastFcWordIdByCategory;
-        }
-        if (profile.fcQueuesByCategory && typeof profile.fcQueuesByCategory === 'object') {
-          state.fcQueuesByCategory = profile.fcQueuesByCategory;
-        }
-        if (Array.isArray(profile.fcQueue)) {
-          state.fcQueue = profile.fcQueue.filter(id => state.words.some(w => w.id === id));
-        }
-
-        saveData(true); // 写回本地缓存，不重复触发云端推送
-        document.getElementById('chk-roman').checked = state.showRomanization;
-        updateSpeedUI();
-        syncCategorySelectors();
-        checkEbbinghausReminders(false);
-        if (state.activeTab === 'flashcard') initFlashcardQueue();
-        else if (state.activeTab === 'wordbank') renderWordbank();
-        else if (state.activeTab === 'ebbinghaus') renderEbbinghausDashboard();
-      },
-      showToast,
-      openModal,
-      closeModal,
-    };
+    function refreshFromNAS() {
+      const active = state.activeTab;
+      state.fcQueue = [];
+      state.fcFlipped = false;
+      state.dictPool = [];
+      state.dictCurrent = null;
+      state.quizPool = [];
+      state.quizCurrent = null;
+      isDataLoaded = false;
+      loadData();
+      document.getElementById('chk-roman').checked = state.showRomanization;
+      updateSpeedUI();
+      updateTtsEngineUI();
+      syncCategorySelectors();
+      checkEbbinghausReminders(false);
+      if (active === 'flashcard') {
+        renderFlashcard();
+      } else if (active === 'wordbank') {
+        renderWordbank();
+      } else if (active === 'ebbinghaus') {
+        renderEbbinghausDashboard();
+      } else if (active === 'dictation') {
+        startDictationSession();
+      } else if (active === 'quiz') {
+        startQuizSession();
+      }
+    }
 
     function incrementTodayStudy() {
       state.todayCount += 1;
@@ -4025,52 +3739,9 @@
     }
 
     function isAnyModalOpen() {
-      return ['modal-add', 'modal-export', 'modal-import', 'modal-delete', 'modal-auth', 'modal-cloud', 'modal-sync-conflict'].some(
+      return ['modal-add', 'modal-export', 'modal-import', 'modal-delete'].some(
         id => !document.getElementById(id).classList.contains('hidden')
       );
-    }
-
-    function handleCloudButtonClick() {
-      if (window.CloudSync && window.CloudSync.isLoggedIn()) {
-        window.CloudSync.openCloudManager();
-      } else {
-        document.getElementById('auth-error-box').classList.add('hidden');
-        switchAuthMode('login');
-        openModal('modal-auth');
-      }
-    }
-
-    function switchAuthMode(mode) {
-      state.authMode = mode;
-      const loginTab = document.getElementById('auth-tab-login');
-      const regTab = document.getElementById('auth-tab-register');
-      const submitBtn = document.getElementById('btn-auth-submit');
-      document.getElementById('auth-error-box').classList.add('hidden');
-
-      if (mode === 'login') {
-        loginTab.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-indigoMain shadow-sm transition';
-        regTab.className = 'py-1.5 rounded-lg text-xs font-semibold text-muted hover:text-ink transition';
-        submitBtn.textContent = '登录并同步云端数据';
-      } else {
-        regTab.className = 'py-1.5 rounded-lg text-xs font-semibold bg-white text-indigoMain shadow-sm transition';
-        loginTab.className = 'py-1.5 rounded-lg text-xs font-semibold text-muted hover:text-ink transition';
-        submitBtn.textContent = '注册账号并上传本地进度';
-      }
-    }
-
-    function submitEmailAuth(e) {
-      e.preventDefault();
-      const email = document.getElementById('auth-email').value.trim();
-      const password = document.getElementById('auth-password').value;
-      if (!window.CloudSync) {
-        showToast('云同步模块正在初始化，请稍候重试');
-        return;
-      }
-      if (state.authMode === 'register') {
-        window.CloudSync.registerWithEmail(email, password);
-      } else {
-        window.CloudSync.loginWithEmail(email, password);
-      }
     }
 
     let toastTimer = null;
@@ -4097,7 +3768,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['modal-add', 'modal-export', 'modal-import', 'modal-delete', 'modal-auth', 'modal-cloud', 'modal-sync-conflict'].forEach(closeModal);
+        ['modal-add', 'modal-export', 'modal-import', 'modal-delete'].forEach(closeModal);
         return;
       }
       const tag = document.activeElement.tagName;
@@ -4120,7 +3791,8 @@
     /* ============================================================
      * 12. 应用初始化与后台艾宾浩斯定时器
      * ============================================================ */
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (!await NASStorage.init()) return;
       loadData();
       setupDragAndDrop();
       document.getElementById('chk-roman').checked = state.showRomanization;
@@ -4133,443 +3805,12 @@
       checkEbbinghausReminders(false);
       switchTab('flashcard');
 
+      NASStorage.watch(refreshFromNAS, isAnyModalOpen);
+
       // 每 30 秒后台检查艾宾浩斯到期复习词并更新倒计时
       setInterval(() => checkEbbinghausReminders(true), 30000);
     });
   </script>
 
-  <!-- ================= Firebase Authentication + Cloud Firestore 实时同步模块 ================= -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import {
-      getAuth,
-      signInAnonymously,
-      signInWithPopup,
-      GoogleAuthProvider,
-      createUserWithEmailAndPassword,
-      signInWithEmailAndPassword,
-      signOut,
-      onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      getDoc,
-      setDoc,
-      onSnapshot
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-    const appId = 'hangul-note-app';
-    const rawConfig = {
-      apiKey: "AIzaSyDmDTDlXVXPVkQLx9SBMZrNH8z5HiYx4cE",
-      authDomain: "hangul-note.firebaseapp.com",
-      projectId: "hangul-note",
-      storageBucket: "hangul-note.firebasestorage.app",
-      messagingSenderId: "240598776583",
-      appId: "1:240598776583:web:a5ec55e7b513e40d2263a2"
-    };
-
-    let app = null;
-    let auth = null;
-    let db = null;
-    let currentUser = null;
-    let unsubscribeSnapshot = null;
-    let syncTimer = null;
-    let lastSyncTs = null;
-    let lastCloudWordCount = 0;
-    let pendingCloudData = null;
-    const deviceSessionId = 'dev_' + Math.random().toString(36).slice(2, 10);
-
-    function setSyncBadge(status, label) {
-      const dot = document.getElementById('sync-dot');
-      const text = document.getElementById('sync-status-text');
-      const accLabel = document.getElementById('account-btn-label');
-      const modalBadge = document.getElementById('cloud-modal-badge');
-      if (!dot || !text || !accLabel) return;
-
-      if (status === 'local') {
-        dot.className = 'w-2 h-2 rounded-full bg-muted/60';
-        text.textContent = label || '本地模式';
-        accLabel.textContent = '☁️ 登录';
-      } else if (status === 'syncing') {
-        dot.className = 'w-2 h-2 rounded-full bg-amberSoft animate-pulse';
-        text.textContent = label || '同步中…';
-        if (modalBadge) {
-          modalBadge.textContent = '同步中…';
-          modalBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amberLight text-amber-700 shrink-0';
-        }
-      } else if (status === 'synced') {
-        dot.className = 'w-2 h-2 rounded-full bg-sage';
-        text.textContent = label || '已云端同步 ✓';
-        if (modalBadge) {
-          modalBadge.textContent = '已同步 ✓';
-          modalBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sageLight text-sageDark shrink-0';
-        }
-      } else if (status === 'error') {
-        dot.className = 'w-2 h-2 rounded-full bg-coral';
-        text.textContent = label || '同步异常';
-        if (modalBadge) {
-          modalBadge.textContent = '同步异常';
-          modalBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-coralLight text-coralDark shrink-0';
-        }
-      }
-
-      if (currentUser) {
-        const display = currentUser.email
-          ? currentUser.email.split('@')[0].slice(0, 10)
-          : (currentUser.displayName || '游客云端');
-        accLabel.textContent = `👤 ${display}`;
-      }
-    }
-
-    function formatSyncClock(ts) {
-      if (!ts) return '尚未同步';
-      const d = new Date(ts);
-      const pad = n => String(n).padStart(2, '0');
-      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    }
-
-    function showAuthError(msg) {
-      const box = document.getElementById('auth-error-box');
-      if (!box) return;
-      box.textContent = msg;
-      box.classList.remove('hidden');
-    }
-
-    function translateFirebaseError(err) {
-      const code = err?.code || '';
-      if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
-        return '邮箱或密码错误，请检查后重试。';
-      }
-      if (code.includes('email-already-in-use')) return '该邮箱已注册，请直接切换至「邮箱登录」。';
-      if (code.includes('weak-password')) return '密码强度不足，请设置至少 6 位密码。';
-      if (code.includes('popup-closed-by-user')) return '已取消 Google 登录窗口。';
-      if (code.includes('operation-not-allowed')) return '当前云端项目未启用该登录方式，请在 Firebase 控制台 Authentication 中开启。';
-      if (code.includes('network-request-failed')) return '网络连接失败，请检查网络状态后重试。';
-      return `操作失败：${err?.message || '请稍后重试'}`;
-    }
-
-    function getUserProfileDocRef(uid) {
-      // 严格遵循安全路径：/artifacts/{appId}/users/{userId}/{collectionName}/{docId}
-      return doc(db, 'artifacts', appId, 'users', uid, 'hangulNote', 'profile');
-    }
-
-    async function pushToCloud(customProfile = null) {
-      if (!currentUser || !db || !window.HangulStore) return;
-      setSyncBadge('syncing', '同步中…');
-      try {
-        const profile = customProfile || window.HangulStore.getLocalProfile();
-        const docRef = getUserProfileDocRef(currentUser.uid);
-        await setDoc(docRef, {
-          ...profile,
-          updatedAt: Date.now(),
-          lastDeviceId: deviceSessionId,
-        });
-        lastSyncTs = Date.now();
-        lastCloudWordCount = Array.isArray(profile.words) ? profile.words.length : 0;
-        setSyncBadge('synced', '已云端同步 ✓');
-        refreshCloudManagerUI();
-      } catch (err) {
-        console.error('写入云端 Firestore 失败:', err);
-        setSyncBadge('error', '同步异常');
-        window.HangulStore.showToast('云端写入失败，数据已安全保存在本地');
-      }
-    }
-
-    function startRealtimeListener(uid) {
-      if (unsubscribeSnapshot) {
-        unsubscribeSnapshot();
-        unsubscribeSnapshot = null;
-      }
-      if (!db || !uid) return;
-      const docRef = getUserProfileDocRef(uid);
-      unsubscribeSnapshot = onSnapshot(
-        docRef,
-        (snap) => {
-          if (!snap.exists()) return;
-          const cloudData = snap.data();
-          lastCloudWordCount = Array.isArray(cloudData.words) ? cloudData.words.length : 0;
-          // 忽略由本设备刚刚写入触发的回调
-          if (cloudData.lastDeviceId === deviceSessionId) {
-            refreshCloudManagerUI();
-            return;
-          }
-          const localData = window.HangulStore.getLocalProfile();
-          if ((cloudData.updatedAt || 0) > (localData.updatedAt || 0)) {
-            const merged = window.HangulStore.mergeProfiles(localData, cloudData);
-            window.HangulStore.applyProfile(merged);
-            lastSyncTs = Date.now();
-            setSyncBadge('synced', '已云端同步 ✓');
-            refreshCloudManagerUI();
-            window.HangulStore.showToast('☁️ 已从其他设备实时同步最新学习进度');
-          }
-        },
-        (err) => {
-          console.error('Firestore 实时监听异常:', err);
-          setSyncBadge('error', '同步异常');
-        }
-      );
-    }
-
-    async function handleInitialSyncOnLogin(user) {
-      if (!user || !db || !window.HangulStore) return;
-      setSyncBadge('syncing', '拉取云端…');
-      try {
-        const docRef = getUserProfileDocRef(user.uid);
-        const snap = await getDoc(docRef);
-        const localData = window.HangulStore.getLocalProfile();
-
-        if (!snap.exists()) {
-          // 云端尚无存档，直接上传本地数据
-          await pushToCloud(localData);
-          startRealtimeListener(user.uid);
-          window.HangulStore.showToast('☁️ 云端档案已建立，本地进度已上传');
-          return;
-        }
-
-        const cloudData = snap.data();
-        lastCloudWordCount = Array.isArray(cloudData.words) ? cloudData.words.length : 0;
-        const localHasData = window.HangulStore.hasMeaningfulProgress(localData);
-        const cloudHasData = window.HangulStore.hasMeaningfulProgress(cloudData);
-
-        if (localHasData && cloudHasData && cloudData.lastDeviceId !== deviceSessionId) {
-          // 本地与云端均有实质学习进度，弹出冲突合并选择框
-          pendingCloudData = cloudData;
-          const localStudied = localData.words.filter(w => (w.srsStage || 0) > 0).length;
-          const cloudStudied = (cloudData.words || []).filter(w => (w.srsStage || 0) > 0).length;
-          document.getElementById('conflict-local-info').textContent =
-            `共 ${localData.words.length} 词 · 已学 ${localStudied} 词 · 打卡 ${localData.streak} 天`;
-          document.getElementById('conflict-cloud-info').textContent =
-            `共 ${(cloudData.words || []).length} 词 · 已学 ${cloudStudied} 词 · 打卡 ${cloudData.streak || 1} 天`;
-          window.HangulStore.openModal('modal-sync-conflict');
-        } else if (cloudHasData) {
-          window.HangulStore.applyProfile(cloudData);
-          lastSyncTs = Date.now();
-          setSyncBadge('synced', '已云端同步 ✓');
-          startRealtimeListener(user.uid);
-          window.HangulStore.showToast('☁️ 已同步云端学习进度');
-        } else {
-          await pushToCloud(localData);
-          startRealtimeListener(user.uid);
-        }
-      } catch (err) {
-        console.error('登录后首次同步失败:', err);
-        setSyncBadge('error', '同步异常');
-        window.HangulStore.showToast('拉取云端数据失败，请检查网络连接');
-      }
-    }
-
-    function refreshCloudManagerUI() {
-      if (!currentUser) return;
-      const nameEl = document.getElementById('cloud-user-name');
-      const emailEl = document.getElementById('cloud-user-email');
-      const uidEl = document.getElementById('cloud-user-uid');
-      const avatarEl = document.getElementById('cloud-avatar');
-      const countEl = document.getElementById('cloud-word-count');
-      const syncEl = document.getElementById('cloud-last-sync');
-
-      const isAnon = currentUser.isAnonymous;
-      const displayName = currentUser.displayName || (isAnon ? '云端游客账号' : '邮箱用户');
-      const emailText = currentUser.email || '匿名云同步会话（建议绑定邮箱跨设备登录）';
-
-      if (nameEl) nameEl.textContent = displayName;
-      if (emailEl) emailEl.textContent = emailText;
-      if (uidEl) uidEl.textContent = currentUser.uid;
-      if (avatarEl) avatarEl.textContent = (displayName[0] || 'U').toUpperCase();
-      if (countEl) {
-        const localCount = window.HangulStore ? window.HangulStore.getLocalProfile().words.length : 0;
-        countEl.textContent = `${lastCloudWordCount || localCount} 词`;
-      }
-      if (syncEl) syncEl.textContent = formatSyncClock(lastSyncTs);
-    }
-
-    async function initFirebase() {
-      if (!rawConfig) {
-        setSyncBadge('local', '本地模式');
-        return;
-      }
-      try {
-        const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
-        app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        onAuthStateChanged(auth, async (user) => {
-          currentUser = user;
-          if (user) {
-            setSyncBadge('syncing', '连接云端…');
-            refreshCloudManagerUI();
-            await handleInitialSyncOnLogin(user);
-          } else {
-            if (unsubscribeSnapshot) {
-              unsubscribeSnapshot();
-              unsubscribeSnapshot = null;
-            }
-            setSyncBadge('local', '本地模式');
-          }
-        });
-      } catch (err) {
-        console.warn('Firebase 初始化失败，已回退本地模式:', err);
-        setSyncBadge('local', '本地模式');
-      }
-    }
-
-    // 暴露云同步操作接口给全局 UI
-    window.CloudSync = {
-      isLoggedIn: () => Boolean(currentUser),
-
-      scheduleSync() {
-        if (!currentUser || !db) return;
-        setSyncBadge('syncing', '同步中…');
-        clearTimeout(syncTimer);
-        syncTimer = setTimeout(() => pushToCloud(), 1000);
-      },
-
-      async loginWithGoogle() {
-        if (!auth) {
-          showAuthError('当前环境未配置 Firebase 参数，暂仅支持本地模式。');
-          return;
-        }
-        try {
-          const provider = new GoogleAuthProvider();
-          await signInWithPopup(auth, provider);
-          window.HangulStore.closeModal('modal-auth');
-        } catch (err) {
-          showAuthError(translateFirebaseError(err));
-        }
-      },
-
-      async loginWithEmail(email, password) {
-        if (!auth) {
-          showAuthError('当前环境未配置 Firebase 参数，暂仅支持本地模式。');
-          return;
-        }
-        try {
-          await signInWithEmailAndPassword(auth, email, password);
-          window.HangulStore.closeModal('modal-auth');
-        } catch (err) {
-          showAuthError(translateFirebaseError(err));
-        }
-      },
-
-      async registerWithEmail(email, password) {
-        if (!auth) {
-          showAuthError('当前环境未配置 Firebase 参数，暂仅支持本地模式。');
-          return;
-        }
-        try {
-          await createUserWithEmailAndPassword(auth, email, password);
-          window.HangulStore.closeModal('modal-auth');
-        } catch (err) {
-          showAuthError(translateFirebaseError(err));
-        }
-      },
-
-      async loginAnonymously() {
-        if (!auth) {
-          showAuthError('当前环境未配置 Firebase 参数，暂仅支持本地模式。');
-          return;
-        }
-        try {
-          await signInAnonymously(auth);
-          window.HangulStore.closeModal('modal-auth');
-        } catch (err) {
-          showAuthError(translateFirebaseError(err));
-        }
-      },
-
-      async resolveConflict(choice) {
-        if (!currentUser || !pendingCloudData) return;
-        window.HangulStore.closeModal('modal-sync-conflict');
-        const localData = window.HangulStore.getLocalProfile();
-
-        if (choice === 'merge') {
-          const merged = window.HangulStore.mergeProfiles(localData, pendingCloudData);
-          window.HangulStore.applyProfile(merged);
-          await pushToCloud(merged);
-          window.HangulStore.showToast('✨ 已智能合并本地与云端学习进度');
-        } else if (choice === 'cloud') {
-          window.HangulStore.applyProfile(pendingCloudData);
-          lastSyncTs = Date.now();
-          setSyncBadge('synced', '已云端同步 ✓');
-          window.HangulStore.showToast('📥 已以云端存档为准更新本地');
-        } else if (choice === 'local') {
-          await pushToCloud(localData);
-          window.HangulStore.showToast('📤 已用本地数据覆盖云端存档');
-        }
-        pendingCloudData = null;
-        startRealtimeListener(currentUser.uid);
-      },
-
-      openCloudManager() {
-        refreshCloudManagerUI();
-        window.HangulStore.openModal('modal-cloud');
-      },
-
-      async manualSync() {
-        if (!currentUser || !db) return;
-        setSyncBadge('syncing', '同步中…');
-        try {
-          const snap = await getDoc(getUserProfileDocRef(currentUser.uid));
-          const localData = window.HangulStore.getLocalProfile();
-          if (snap.exists()) {
-            const merged = window.HangulStore.mergeProfiles(localData, snap.data());
-            window.HangulStore.applyProfile(merged);
-            await pushToCloud(merged);
-          } else {
-            await pushToCloud(localData);
-          }
-          window.HangulStore.showToast('🔄 双向同步完成！');
-        } catch (err) {
-          setSyncBadge('error', '同步异常');
-          window.HangulStore.showToast('同步失败，请稍后重试');
-        }
-      },
-
-      async forcePushLocal() {
-        if (!currentUser || !db) return;
-        await pushToCloud(window.HangulStore.getLocalProfile());
-        window.HangulStore.showToast('📤 已将本地进度覆盖上传至云端');
-      },
-
-      async forcePullCloud() {
-        if (!currentUser || !db) return;
-        setSyncBadge('syncing', '拉取中…');
-        try {
-          const snap = await getDoc(getUserProfileDocRef(currentUser.uid));
-          if (!snap.exists()) {
-            setSyncBadge('synced', '云端暂无数据');
-            window.HangulStore.showToast('云端暂无历史存档');
-            return;
-          }
-          window.HangulStore.applyProfile(snap.data());
-          lastSyncTs = Date.now();
-          setSyncBadge('synced', '已云端同步 ✓');
-          refreshCloudManagerUI();
-          window.HangulStore.showToast('📥 已用云端数据恢复本地进度');
-        } catch (err) {
-          setSyncBadge('error', '同步异常');
-          window.HangulStore.showToast('拉取云端数据失败');
-        }
-      },
-
-      async logout() {
-        if (!auth) return;
-        try {
-          if (unsubscribeSnapshot) {
-            unsubscribeSnapshot();
-            unsubscribeSnapshot = null;
-          }
-          await signOut(auth);
-          window.HangulStore.closeModal('modal-cloud');
-          window.HangulStore.showToast('已退出云端账号，切换回本地模式');
-        } catch (err) {
-          window.HangulStore.showToast('退出登录失败，请重试');
-        }
-      }
-    };
-
-    initFirebase();
-  </script>
 </body>
 </html>
